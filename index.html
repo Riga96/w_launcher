@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/style.css?v=2.1.6" />
+  <link rel="stylesheet" href="css/style.css?v=2.1.7" />
 </head>
 <body>
 <div id="toasts"></div>
@@ -71,7 +71,7 @@
     </div>
     <button type="button" id="viewToggle" class="view-toggle" aria-label="보기 방식 전환">☰ 목록</button>
   </div>
-  <div class="library-count" id="libraryCount" aria-live="polite"></div>
+  <div class="cover-toolbar"><div class="library-count" id="libraryCount" aria-live="polite"></div><button type="button" id="autoCoverBtn" onclick="handleAutoCovers()">표지 자동 등록</button></div><p id="coverStatus" class="cover-help" role="status" hidden></p>
   <!-- Saved works list -->
   <div id="list" class="library-grid"></div>
 
@@ -173,10 +173,10 @@
     </div>
   </div>
 
-  <footer class="app-footer">Webtoon Launcher v2.1.6</footer>
+  <footer class="app-footer">Webtoon Launcher v2.1.7</footer>
 
 </div><!-- /wrap -->
 
-<script type="module" src="js/app.js?v=2.1.6"></script>
+<script type="module" src="js/app.js?v=2.1.7"></script>
 </body>
 </html>

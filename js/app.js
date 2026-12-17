@@ -21,7 +21,7 @@ import {
   normalizeCoverUrl,
   parseShortcutPageTitle,
   isValidNickname,
-} from './parser.js?v=2.1.6';
+} from './parser.js?v=2.1.7';
 import {
   loadBookmarks,
   saveBookmarks,
@@ -33,10 +33,11 @@ import {
   parseImportJson,
   initSettings,
   setCurrentSiteNumber,
-} from './storage.js?v=2.1.6';
-import { openSaved, openInNewTab } from './launcher.js?v=2.1.6';
-import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.6';
-import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.6';
+} from './storage.js?v=2.1.7';
+import { lookupCover } from './covers.js?v=2.1.7';
+import { openSaved, openInNewTab } from './launcher.js?v=2.1.7';
+import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.7';
+import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.7';
 import {
   toast,
   renderList,
@@ -58,7 +59,7 @@ import {
   clearRenderCache,
   focusPasteInput,
   setPasteImportActive,
-} from './ui.js?v=2.1.6';
+} from './ui.js?v=2.1.7';
 
 /** @type {Array} In-memory bookmark store */
 let data = [];
@@ -208,6 +209,38 @@ function decodeParam(value) {
  * @param {string | null | undefined} rawTitle
  * @returns {{ status: string, title?: string, isNew?: boolean, bookmarkId?: string }}
  */
+let coverQueue = Promise.resolve();
+function queueCover(id) {
+  const task = coverQueue.then(async () => {
+    const bookmark = data.find(b => b.id === id);
+    if (!bookmark || bookmark.coverUrl) return false;
+    const title = bookmark.title;
+    const cover = await lookupCover(title);
+    const current = data.find(b => b.id === id);
+    if (!cover || !current || current.coverUrl || current.title !== title) return false;
+    current.coverUrl = cover;
+    persistAndRender();
+    return true;
+  });
+  coverQueue = task.catch(() => {});
+  return task;
+}
+async function handleAutoCovers() {
+  const btn = document.getElementById('autoCoverBtn');
+  const status = document.getElementById('coverStatus');
+  if (btn.disabled) return;
+  const ids = data.filter(b => !b.coverUrl).map(b => b.id);
+  btn.disabled = true; status.hidden = false;
+  let found = 0, checked = 0, failed = false;
+  try {
+    for (const id of ids) {
+      status.textContent = `표지 검색 중 ${checked+1}/${ids.length}`;
+      try { if (await queueCover(id)) found++; } catch { failed = true; break; }
+      checked++;
+    }
+    status.textContent = failed ? `${found}개 등록 · 공개 정보 서버 연결 실패. 나중에 다시 시도해주세요.` : `${found}개 등록 · ${ids.length-found}개 일치하는 표지 없음`;
+  } finally { btn.disabled = false; }
+}
 function importWebtoonUrlWithTitle(rawUrl, rawTitle, rawCoverUrl = '') {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return { status: 'empty' };
@@ -242,6 +275,7 @@ function importWebtoonUrlWithTitle(rawUrl, rawTitle, rawCoverUrl = '') {
     }
 
     persistAndRender();
+    if (!existing.coverUrl) queueCover(existing.id).catch(() => {});
     return {
       status: samePath ? 'already' : 'success',
       title: existing.title,
@@ -271,6 +305,7 @@ function importWebtoonUrlWithTitle(rawUrl, rawTitle, rawCoverUrl = '') {
 
   data.unshift(bookmark);
   persistAndRender();
+  if (!bookmark.coverUrl) queueCover(bookmark.id).catch(() => {});
   return {
     status: 'success',
     title: bookmark.title,
@@ -907,6 +942,7 @@ const publicApi = {
   toggleShortcut,
   toggleAdvanced,
   openLibrarySettings,
+  handleAutoCovers,
   copyShortcutUrl,
   render,
   handleApplyUpdate: applyUpdate,
