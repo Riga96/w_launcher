@@ -18,9 +18,10 @@ import {
   shouldReplaceImportedTitle,
   sanitizeImportedTitle,
   parseShortcutClipboardJson,
+  normalizeCoverUrl,
   parseShortcutPageTitle,
   isValidNickname,
-} from './parser.js?v=2.1.5';
+} from './parser.js?v=2.1.6';
 import {
   loadBookmarks,
   saveBookmarks,
@@ -32,10 +33,10 @@ import {
   parseImportJson,
   initSettings,
   setCurrentSiteNumber,
-} from './storage.js?v=2.1.5';
-import { openSaved, openInNewTab } from './launcher.js?v=2.1.5';
-import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.5';
-import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.5';
+} from './storage.js?v=2.1.6';
+import { openSaved, openInNewTab } from './launcher.js?v=2.1.6';
+import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.6';
+import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.6';
 import {
   toast,
   renderList,
@@ -57,7 +58,7 @@ import {
   clearRenderCache,
   focusPasteInput,
   setPasteImportActive,
-} from './ui.js?v=2.1.5';
+} from './ui.js?v=2.1.6';
 
 /** @type {Array} In-memory bookmark store */
 let data = [];
@@ -207,7 +208,7 @@ function decodeParam(value) {
  * @param {string | null | undefined} rawTitle
  * @returns {{ status: string, title?: string, isNew?: boolean, bookmarkId?: string }}
  */
-function importWebtoonUrlWithTitle(rawUrl, rawTitle) {
+function importWebtoonUrlWithTitle(rawUrl, rawTitle, rawCoverUrl = '') {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return { status: 'empty' };
 
@@ -220,6 +221,7 @@ function importWebtoonUrlWithTitle(rawUrl, rawTitle) {
     : { workTitle: '', displayEpisode: '' };
   const importedTitle = parsedPageTitle.workTitle;
   const importedDisplayEpisode = parsedPageTitle.displayEpisode;
+  const coverUrl = normalizeCoverUrl(rawCoverUrl);
 
   applySiteNumberFromParsed(parsed);
   const existing = findBookmarkByWork(data, parsed);
@@ -228,6 +230,7 @@ function importWebtoonUrlWithTitle(rawUrl, rawTitle) {
     const samePath = existing.path === parsed.path;
     applyParsedToBookmark(existing, parsed, trimmed);
 
+    if (coverUrl && !existing.coverUrl) existing.coverUrl = coverUrl;
     if (importedTitle && shouldReplaceImportedTitle(existing.title)) {
       existing.title = importedTitle;
     }
@@ -254,6 +257,7 @@ function importWebtoonUrlWithTitle(rawUrl, rawTitle) {
     title,
     nickname: '',
     displayEpisode: normalizeDisplayEpisode(importedDisplayEpisode, parsed.episodeId),
+    coverUrl,
     favorite: false,
     domain: parsed.host || parsed.domain || '',
     category: parsed.category,
@@ -283,7 +287,7 @@ function importWebtoonUrlWithTitle(rawUrl, rawTitle) {
 function importFromClipboardText(text) {
   const shortcut = parseShortcutClipboardJson(text);
   if (shortcut) {
-    return importWebtoonUrlWithTitle(shortcut.url, shortcut.title);
+    return importWebtoonUrlWithTitle(shortcut.url, shortcut.title, shortcut.coverUrl);
   }
   return importWebtoonUrl(text);
 }
@@ -595,12 +599,15 @@ function handleSave() {
     nickname,
     displayEpisode,
     domain: rawDomain,
+    coverUrl: rawCoverUrl,
     category,
     workId,
     episodeId,
     memo,
   } = readFormValues();
   const domain = normDomain(rawDomain);
+  const coverUrl = normalizeCoverUrl(rawCoverUrl);
+  if (rawCoverUrl && !coverUrl) { alert('표지 이미지의 HTTPS 주소를 확인해주세요.'); return; }
 
   if (!domain || !category || !workId || !episodeId) {
     alert('도메인, 카테고리, 작품ID, 회차ID를 입력해주세요.');
@@ -629,6 +636,7 @@ function handleSave() {
         title: resolvedTitle,
         nickname,
         displayEpisode: resolvedDisplayEpisode,
+        coverUrl,
         domain,
         category,
         workId,
@@ -646,6 +654,7 @@ function handleSave() {
         title: resolvedTitle,
         nickname,
         displayEpisode: resolvedDisplayEpisode,
+        coverUrl,
         domain,
         category,
         workId,
@@ -813,6 +822,12 @@ function toggleShortcut() {
 /**
  * Toggle the advanced manual section.
  */
+function openLibrarySettings() {
+  advancedOpen = true;
+  setAdvancedPanelOpen(true);
+  document.getElementById('librarySettings').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
 function toggleAdvanced() {
   advancedOpen = !advancedOpen;
   setAdvancedPanelOpen(advancedOpen);
@@ -848,7 +863,7 @@ function handleUrlParam() {
   const wdata = params.get('wdata');
   if (wdata?.trim()) {
     history.replaceState({}, '', location.pathname);
-    saveFromUrlText(decodeParam(wdata));
+    saveFromUrlText(parseShortcutClipboardJson(wdata) ? wdata : decodeParam(wdata));
     return;
   }
 
@@ -891,6 +906,7 @@ const publicApi = {
   handleClearAll,
   toggleShortcut,
   toggleAdvanced,
+  openLibrarySettings,
   copyShortcutUrl,
   render,
   handleApplyUpdate: applyUpdate,

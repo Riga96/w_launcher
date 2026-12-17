@@ -6,6 +6,9 @@
 
 /** @type {number} */
 let toastCounter = 0;
+let libraryFilter = 'all';
+let libraryView = 'grid';
+try { if (localStorage.getItem('webtoon_library_view') === 'list') libraryView = 'list'; } catch {}
 
 /** Tracks render state per card to skip unchanged DOM updates. */
 const cardRenderState = new Map();
@@ -40,7 +43,7 @@ export function toast(message, type = 'ok') {
  * @returns {string}
  */
 export function getSearchQuery() {
-  return document.getElementById('search').value.toLowerCase();
+  return document.getElementById('search').value.trim().toLowerCase();
 }
 
 /**
@@ -162,29 +165,37 @@ export function formatUpdatedAtShort(iso) {
  * @param {number | null} siteNumber
  * @returns {string}
  */
-export function buildCardHtml(bookmark, siteNumber) {
-  const id = esc(bookmark.id);
-  const color = bookmark.badgeColor || badgeColorFromWorkId(bookmark.workId);
-  const label = esc(badgeLabel(bookmark));
-  const favClass = bookmark.favorite ? 'bm-icon active' : 'bm-icon';
-  const favIcon = bookmark.favorite ? '★' : '☆';
-  const episodeText = esc(episodeDisplayLabel(bookmark));
-  const hasDisplayEpisode = episodeDisplayLabel(bookmark) !== '회차 미입력';
-  const episodeClass = hasDisplayEpisode ? 'bm-ep bm-ep-tap' : 'bm-ep bm-ep-tap bm-ep-empty';
+function safeCover(value) {
+  try {
+    const u = new URL(String(value || ''));
+    return u.protocol === 'https:' && !u.username && !u.password ? u.href : '';
+  } catch { return ''; }
+}
 
+export function buildCardHtml(bookmark, siteNumber) {
+  const arg = esc(JSON.stringify(String(bookmark.id)));
+  const title = esc(bookmark.title || '제목 없음');
+  const color = badgeColorFromWorkId(bookmark.workId);
+  const cover = safeCover(bookmark.coverUrl);
+  const episode = esc(episodeDisplayLabel(bookmark));
+  const favorite = Boolean(bookmark.favorite);
   return `
-  <div class="bm-badge" style="background:${esc(color)}" aria-hidden="true">${label}</div>
-  <div class="bm-info">
-    <div class="bm-title">${esc(bookmark.title)}</div>
-    <button type="button" class="${episodeClass}" onclick="handleQuickEditEpisode('${id}')" title="탭하여 회차 수정">${episodeText}</button>
-  </div>
-  <button class="bm-open" onclick="handleOpenSaved('${id}')" title="저장된 화 열기">저장된 화 열기</button>
-  <button type="button" class="bm-ep-edit" onclick="handleQuickEditEpisode('${id}')" title="실제 회차 수정">회차 수정</button>
-  <div class="bm-icons">
-    <button class="${favClass}" onclick="handleToggleFavorite('${id}')" title="즐겨찾기">${favIcon}</button>
-    <button class="bm-icon" onclick="handleEdit('${id}')" title="수정">✏</button>
-    <button class="bm-icon del" onclick="handleDelete('${id}')" title="삭제">🗑</button>
-  </div>`;
+    <div class="library-art" style="--cover-color:${color}">
+      <button class="cover-open" type="button" onclick="handleOpenSaved(${arg})" aria-label="${title} 이어보기">
+        <span class="cover-placeholder"><span class="cover-mark">${esc(badgeLabel(bookmark))}</span><span class="cover-name">${title}</span></span>
+        ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.hidden=true">` : ''}
+      </button>
+      <button type="button" class="cover-favorite ${favorite ? 'selected' : ''}" onclick="handleToggleFavorite(${arg})" aria-pressed="${favorite}" aria-label="즐겨찾기">${favorite ? '♥' : '♡'}</button>
+    </div>
+    <div class="library-info">
+      <button class="library-title" type="button" onclick="handleOpenSaved(${arg})">${title}</button>
+      <button class="library-episode" type="button" onclick="handleQuickEditEpisode(${arg})" aria-label="실제 회차 수정">${episode} <span aria-hidden="true">✎</span></button>
+      <div class="library-actions">
+        <button class="library-resume" type="button" onclick="handleOpenSaved(${arg})">이어보기</button>
+        <button class="library-more" type="button" onclick="handleEdit(${arg})" aria-label="작품 수정">⋯</button>
+        <button class="library-delete" type="button" onclick="handleDelete(${arg})" aria-label="작품 삭제">×</button>
+      </div>
+    </div>`;
 }
 
 /**
@@ -194,7 +205,7 @@ export function buildCardHtml(bookmark, siteNumber) {
  * @returns {string}
  */
 function cardStateKey(bookmark, siteNumber) {
-  return `${bookmark.updatedAt}|${bookmark.favorite}|${bookmark.title}|${bookmark.nickname}|${episodeDisplayLabel(bookmark)}|${bookmark.path}|${siteNumber}`;
+  return `${bookmark.updatedAt}|${bookmark.favorite}|${bookmark.title}|${bookmark.nickname}|${episodeDisplayLabel(bookmark)}|${bookmark.path}|${siteNumber}|${bookmark.coverUrl || ''}`;
 }
 
 /**
@@ -243,8 +254,23 @@ function buildEmptyHtml(hasAnyBookmarks) {
  */
 export function renderList(bookmarks, siteNumber) {
   const query = getSearchQuery();
-  const filtered = filterBookmarks(bookmarks, query);
+  let filtered = filterBookmarks(bookmarks, query);
+  if (libraryFilter === 'favorite') filtered = filtered.filter(b => b.favorite);
+  if (libraryFilter === 'recent') filtered.sort((a,b) => new Date(b.updatedAt) - new Date(a.updatedAt));
   const list = document.getElementById('list');
+  list.className = libraryView === 'list' ? 'library-list' : 'library-grid';
+  document.getElementById('libraryCount').textContent = `${filtered.length}개 작품`;
+  document.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.filter === libraryFilter));
+    btn.onclick = () => { libraryFilter = btn.dataset.filter; renderList(bookmarks, siteNumber); };
+  });
+  const toggle = document.getElementById('viewToggle');
+  toggle.textContent = libraryView === 'grid' ? '☰ 목록' : '▦ 표지';
+  toggle.onclick = () => {
+    libraryView = libraryView === 'grid' ? 'list' : 'grid';
+    try { localStorage.setItem('webtoon_library_view', libraryView); } catch {}
+    renderList(bookmarks, siteNumber);
+  };
 
   if (!filtered.length) {
     list.innerHTML = buildEmptyHtml(bookmarks.length > 0);
@@ -310,6 +336,7 @@ const FORM_FIELD_IDS = [
   'fWorkId',
   'fEpisodeId',
   'fMemo',
+  'fCoverUrl',
 ];
 
 const FORM_ADD_TITLE =
@@ -346,6 +373,7 @@ export function populateEditForm(bookmark, url) {
   document.getElementById('fWorkId').value = bookmark.workId;
   document.getElementById('fEpisodeId').value = bookmark.episodeId;
   document.getElementById('fMemo').value = bookmark.memo || '';
+  document.getElementById('fCoverUrl').value = bookmark.coverUrl || '';
   document.getElementById('formTitle').innerHTML = FORM_EDIT_TITLE;
   document.getElementById('saveBtn').textContent = '수정 완료';
 }
@@ -367,6 +395,7 @@ export function readFormValues() {
     workId: document.getElementById('fWorkId').value.trim(),
     episodeId: document.getElementById('fEpisodeId').value.trim(),
     memo: document.getElementById('fMemo').value.trim(),
+    coverUrl: document.getElementById('fCoverUrl').value.trim(),
   };
 }
 

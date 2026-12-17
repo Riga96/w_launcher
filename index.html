@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#101013" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="웹툰 런처" />
@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=2.1.6" />
 </head>
 <body>
 <div id="toasts"></div>
@@ -31,15 +31,15 @@
       </svg>
     </div>
     <div>
-      <h1>웹툰 런처</h1>
-      <p>저장된 회차를 도메인 번호만 바꿔 바로 여는 런처</p>
+      <h1>내 서재</h1>
+      <p>읽던 작품을 한곳에서 이어보기</p>
     </div>
+    <button class="library-settings" type="button" onclick="openLibrarySettings()" aria-label="설정">⚙</button>
   </div>
 
   <!-- Webtoon add from clipboard -->
   <button type="button" class="clipboard-import-btn">
-    <span class="clipboard-import-label">📋 웹툰 추가</span>
-    <span class="clipboard-import-desc">버튼 한 번 → 안 되면 입력란에 붙여넣기</span>
+    <span class="clipboard-import-label">＋ 작품 추가</span>
   </button>
 
   <!-- Paste import (iPhone fallback) -->
@@ -57,6 +57,32 @@
     <button type="button" class="paste-import-btn btn-primary" onclick="handlePasteSave()">저장</button>
   </div>
 
+  <!-- Search -->
+  <div class="search-wrap">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input id="search" placeholder="작품명, 약칭, 메모, ID 검색" oninput="render()" />
+  </div>
+
+  <div class="library-toolbar">
+    <div class="library-tabs" aria-label="작품 필터">
+      <button type="button" data-filter="all" aria-pressed="true">전체</button>
+      <button type="button" data-filter="recent" aria-pressed="false">최근</button>
+      <button type="button" data-filter="favorite" aria-pressed="false">즐겨찾기</button>
+    </div>
+    <button type="button" id="viewToggle" class="view-toggle" aria-label="보기 방식 전환">☰ 목록</button>
+  </div>
+  <div class="library-count" id="libraryCount" aria-live="polite"></div>
+  <!-- Saved works list -->
+  <div id="list" class="library-grid"></div>
+
+  <!-- Advanced / manual section -->
+  <div class="card settings-panel" id="librarySettings">
+    <div class="section-title-row" onclick="toggleAdvanced()">
+      <div class="card-title" style="margin-bottom:0">설정 및 작품 관리</div>
+      <span id="advancedArrow" style="color:var(--muted);font-size:14px;">▼</span>
+    </div>
+    <div class="advanced-content" id="advancedContent">
+      <div style="display:flex;flex-direction:column;gap:14px;margin-top:12px;">
   <!-- Site number setting -->
   <div class="card">
     <div class="card-title">현재 사이트 주소</div>
@@ -67,23 +93,6 @@
     </div>
   </div>
 
-  <!-- Search -->
-  <div class="search-wrap">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-    <input id="search" placeholder="작품명, 약칭, 메모, ID 검색" oninput="render()" />
-  </div>
-
-  <!-- Saved works list -->
-  <div id="list"></div>
-
-  <!-- Advanced / manual section -->
-  <div class="card">
-    <div class="section-title-row" onclick="toggleAdvanced()">
-      <div class="card-title" style="margin-bottom:0">고급 수동 추가</div>
-      <span id="advancedArrow" style="color:var(--muted);font-size:14px;">▼</span>
-    </div>
-    <div class="advanced-content" id="advancedContent">
-      <div style="display:flex;flex-direction:column;gap:14px;margin-top:12px;">
         <!-- Manual add / edit form -->
         <div id="formCard">
           <div class="card-title" id="formTitle" style="margin-bottom:8px">
@@ -114,6 +123,7 @@
               <label>실제 회차</label>
               <input id="fDisplayEpisode" placeholder="예: 82화" />
             </div>
+            <div class="field"><label>표지 이미지 URL (선택)</label><input id="fCoverUrl" type="url" inputmode="url" placeholder="https://…/cover.jpg" /><small class="cover-help">공개 이미지의 주소를 입력하세요. 표지가 없으면 작품명으로 표시됩니다.</small></div>
             <div class="field"><label>메모</label><textarea id="fMemo" placeholder="예: 메모"></textarea></div>
             <div class="btn-row">
               <button class="btn-primary" id="saveBtn" onclick="handleSave()">저장</button>
@@ -163,10 +173,10 @@
     </div>
   </div>
 
-  <footer class="app-footer">Webtoon Launcher v2.1.5</footer>
+  <footer class="app-footer">Webtoon Launcher v2.1.6</footer>
 
 </div><!-- /wrap -->
 
-<script type="module" src="js/app.js?v=2.1.5"></script>
+<script type="module" src="js/app.js?v=2.1.6"></script>
 </body>
 </html>
