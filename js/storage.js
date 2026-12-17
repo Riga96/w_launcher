@@ -10,7 +10,7 @@ import {
   extractSiteNumber,
   normDomain,
   normalizeBaseUrl,
-} from './parser.js?v=2.1.4';
+} from './parser.js?v=2.1.5';
 
 /** @type {string} Unchanged storage key — do not rename. */
 export const STORAGE_KEY = 'webtoon_bookmarks_v1';
@@ -236,13 +236,32 @@ export function createBookmark(fields) {
  * @returns {Array}
  */
 export function applyBulkDomain(bookmarks, domain) {
-  const now = new Date().toISOString();
-  const normalized = normDomain(domain);
-  return bookmarks.map((b) => ({
-    ...b,
-    domain: normalized,
-    updatedAt: now,
-  }));
+  const base = normalizeBaseUrl(domain);
+  if (!base) throw new Error('Invalid site address');
+  const host = new URL(base).host;
+  return bookmarks.map((b) => {
+    const path = b.path || buildPath(b.category || 'webtoons', b.workId, b.episodeId);
+    let lastUrl = base + path;
+    try {
+      const previous = new URL(b.lastUrl);
+      if (previous.pathname === path) lastUrl += previous.search + previous.hash;
+    } catch { /* legacy bookmark */ }
+    return { ...b, domain: host, lastUrl };
+  });
+}
+
+/**
+ * One-time address migration for v2.1.5. Never repeat on subsequent launches.
+ * Persist bookmarks before marking the migration complete.
+ */
+export function migrateDomain215(bookmarks) {
+  const settings = loadSettings();
+  if (settings.domainMigration215 === true) return { bookmarks, applied: false };
+  const base = 'https://007.grtoon.com';
+  const migrated = applyBulkDomain(bookmarks, base);
+  saveBookmarks(migrated);
+  saveSettings({ ...settings, baseUrl: base, domainMigration215: true });
+  return { bookmarks: migrated, applied: true };
 }
 
 /**

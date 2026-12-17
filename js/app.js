@@ -20,21 +20,22 @@ import {
   parseShortcutClipboardJson,
   parseShortcutPageTitle,
   isValidNickname,
-} from './parser.js?v=2.1.4';
+} from './parser.js?v=2.1.5';
 import {
   loadBookmarks,
   saveBookmarks,
   createBookmark,
   applyBulkDomain,
+  migrateDomain215,
   mergeImportedBookmarks,
   exportBookmarksJson,
   parseImportJson,
   initSettings,
   setCurrentSiteNumber,
-} from './storage.js?v=2.1.4';
-import { openSaved, openInNewTab } from './launcher.js?v=2.1.4';
-import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.4';
-import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.4';
+} from './storage.js?v=2.1.5';
+import { openSaved, openInNewTab } from './launcher.js?v=2.1.5';
+import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.5';
+import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.5';
 import {
   toast,
   renderList,
@@ -56,7 +57,7 @@ import {
   clearRenderCache,
   focusPasteInput,
   setPasteImportActive,
-} from './ui.js?v=2.1.4';
+} from './ui.js?v=2.1.5';
 
 /** @type {Array} In-memory bookmark store */
 let data = [];
@@ -96,9 +97,25 @@ function applySiteNumberFromParsed(parsed) {
   const base = normalizeBaseUrl(parsed.origin || parsed.lastUrl);
   if (!base || base === currentSiteNumber) return;
   if (currentSiteNumber && !confirm(`전체 작품의 기본 사이트 주소를 ${base}(으)로 변경할까요?`)) return;
-  currentSiteNumber = base;
+  applyDomainToAll(base);
+}
+
+function applyDomainToAll(base) {
+  const migrated = applyBulkDomain(data, base);
+  saveBookmarks(migrated);
   setCurrentSiteNumber(base);
+  data = migrated;
+  currentSiteNumber = base;
   syncSiteNumberInput(base);
+  if (editingId) {
+    const editing = data.find((b) => b.id === editingId);
+    if (editing) {
+      document.getElementById('fDomain').value = editing.domain;
+      document.getElementById('urlInput').value = editing.lastUrl;
+    }
+  }
+  clearRenderCache();
+  render();
 }
 
 /**
@@ -542,10 +559,7 @@ function handleSaveSiteNumber() {
   const base = normalizeBaseUrl(readSiteNumberInput());
   if (!base) { toast('올바른 사이트 주소를 입력해주세요.', 'info'); return; }
   if (currentSiteNumber && currentSiteNumber !== base && !confirm('모든 작품의 기본 주소를 변경할까요?')) return;
-  currentSiteNumber = base;
-  setCurrentSiteNumber(base);
-  syncSiteNumberInput(base);
-  render();
+  applyDomainToAll(base);
   toast('사이트 주소 저장됨');
 }
 
@@ -621,6 +635,7 @@ function handleSave() {
         episodeId,
         path,
         memo,
+        lastUrl: openUrl,
         updatedAt: now,
       });
     }
@@ -739,12 +754,9 @@ function handleBulkDomain() {
   const base = normalizeBaseUrl(document.getElementById('bulkDomain').value);
   if (!base) { alert('올바른 새 사이트 주소를 입력해주세요.'); return; }
   if (!confirm('모든 작품의 기본 주소를 바꿀까요?')) return;
-  currentSiteNumber = base;
-  setCurrentSiteNumber(base);
-  syncSiteNumberInput(base);
+  applyDomainToAll(base);
   clearBulkDomainInput();
-  render();
-  toast('도메인 일괄 변경 완료');
+  toast(`북마크 ${data.length}개 도메인 변경 완료`);
 }
 
 /**
@@ -890,6 +902,8 @@ Object.assign(window, publicApi);
 
 function init() {
   data = loadBookmarks();
+  const migration = migrateDomain215(data);
+  data = migration.bookmarks;
   currentSiteNumber = initSettings(data);
   syncSiteNumberInput(currentSiteNumber);
   clearRenderCache();
