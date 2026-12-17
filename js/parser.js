@@ -244,13 +244,15 @@ export function shouldReplaceImportedTitle(currentTitle) {
  * @param {string} title
  * @returns {string}
  */
-function stripSiteTitleSuffix(title) {
-  const text = (title || '').trim();
-  if (!text) return '';
-
-  const idx = text.search(/\s+(?:BlackToon|GRToon|블랙툰|그린툰)(?:\s|$)/i);
-  if (idx === -1) return text;
-  return text.slice(0, idx).trim();
+export function stripSiteTitleSuffix(title) {
+  let text = String(title || '').trim();
+  // Only strip known site brands or promotional phrases at a suffix boundary.
+  const promo = /(?:\s*[-–—|·:：]\s*|\s+)(?:무료\s*웹툰|웹툰\s*미리보기|웹툰\s*다시보기|무료\s*만화|웹툰\s*무료보기)(?:\s|$|[-–—|])/i;
+  const idx = text.search(promo);
+  if (idx >= 0) text = text.slice(0, idx).trim();
+  const brand = /(?:\s+|\s*[-–—|·]\s*)(?:(?:Black\s*Toon|GR\s*Toon|Gorae\s*Toon|Whale\s*Toon|블랙툰|그린툰|고래툰)(?:\s+|$))+$/i;
+  while (brand.test(text)) text = text.replace(brand,'').trim();
+  return text.replace(/\s+[-–—|·]+\s*$/,'').trim();
 }
 
 /**

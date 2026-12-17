@@ -10,7 +10,8 @@ import {
   extractSiteNumber,
   normDomain,
   normalizeBaseUrl,
-} from './parser.js?v=2.1.9';
+  stripSiteTitleSuffix,
+} from './parser.js?v=2.2.0';
 
 /** @type {string} Unchanged storage key — do not rename. */
 export const STORAGE_KEY = 'webtoon_bookmarks_v1';
@@ -25,6 +26,7 @@ export const SETTINGS_KEY = 'webtoon_settings_v1';
 const BOOKMARK_DEFAULTS = {
   favorite: false,
   completed: false,
+  archived: false,
   history: [],
   nickname: '',
   badgeColor: '',
@@ -40,6 +42,8 @@ const BOOKMARK_DEFAULTS = {
  */
 export function migrateBookmark(bookmark) {
   const migrated = { ...bookmark };
+  const cleanedTitle = stripSiteTitleSuffix(migrated.title);
+  if (cleanedTitle) migrated.title = cleanedTitle;
 
   for (const [key, defaultValue] of Object.entries(BOOKMARK_DEFAULTS)) {
     if (migrated[key] === undefined || migrated[key] === null) {
@@ -93,6 +97,8 @@ export function migrateAll(bookmarks) {
  */
 function bookmarkNeedsMigration(bookmark) {
   if (!bookmark.updatedAt) return true;
+  const cleanedTitle = stripSiteTitleSuffix(bookmark.title);
+  if (cleanedTitle && cleanedTitle !== bookmark.title) return true;
   if (!bookmark.path && bookmark.workId && bookmark.episodeId) return true;
   if (bookmark.displayEpisode === undefined || bookmark.displayEpisode === null) return true;
   const sanitized = normalizeDisplayEpisode(bookmark.displayEpisode, bookmark.episodeId);
@@ -252,7 +258,7 @@ export function applyBulkDomain(bookmarks, domain) {
 }
 
 /**
- * One-time address migration for v2.1.9. Never repeat on subsequent launches.
+ * One-time address migration for v2.2.0. Never repeat on subsequent launches.
  * Persist bookmarks before marking the migration complete.
  */
 export function migrateDomain215(bookmarks) {

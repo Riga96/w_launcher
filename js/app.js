@@ -17,11 +17,12 @@ import {
   defaultWorkTitle,
   shouldReplaceImportedTitle,
   sanitizeImportedTitle,
+  stripSiteTitleSuffix,
   parseShortcutClipboardJson,
   normalizeCoverUrl,
   parseShortcutPageTitle,
   isValidNickname,
-} from './parser.js?v=2.1.9';
+} from './parser.js?v=2.2.0';
 import {
   loadBookmarks,
   saveBookmarks,
@@ -33,11 +34,11 @@ import {
   parseImportJson,
   initSettings,
   setCurrentSiteNumber,
-} from './storage.js?v=2.1.9';
-import { getImage, putImage, deleteImage, imageKey, compressImage, blobToData, dataToBlob } from './local-covers.js?v=2.1.9';
-import { openSaved, openInNewTab } from './launcher.js?v=2.1.9';
-import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.9';
-import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.9';
+} from './storage.js?v=2.2.0';
+import { getImage, putImage, deleteImage, imageKey, compressImage, blobToData, dataToBlob } from './local-covers.js?v=2.2.0';
+import { openSaved, openInNewTab } from './launcher.js?v=2.2.0';
+import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.2.0';
+import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.2.0';
 import {
   toast,
   renderList,
@@ -60,7 +61,7 @@ import {
   forgetCoverImage,
   focusPasteInput,
   setPasteImportActive,
-} from './ui.js?v=2.1.9';
+} from './ui.js?v=2.2.0';
 
 /** @type {Array} In-memory bookmark store */
 let data = [];
@@ -687,12 +688,12 @@ function handleSave() {
     return;
   }
 
-  const resolvedTitle = title || defaultWorkTitle(workId);
+  const resolvedTitle = stripSiteTitleSuffix(title) || defaultWorkTitle(workId);
   const resolvedDisplayEpisode = normalizeDisplayEpisode(displayEpisode, episodeId);
 
   const path = buildPath(category, workId, episodeId);
   const base = normalizeBaseUrl(rawDomain);
-  if (!base || !/^\/webtoons\/\d+\/\d+\.html$/i.test(path)) { alert('주소 또는 작품/회차 ID를 확인해주세요.'); return; }
+  if (!base || !/^\/webtoons?\/\d+\/\d+\.html$/i.test(path)) { alert('주소 또는 작품/회차 ID를 확인해주세요.'); return; }
   if (!currentSiteNumber) { currentSiteNumber = base; setCurrentSiteNumber(base); syncSiteNumberInput(base); }
   const now = new Date().toISOString();
   const openUrl = buildOpenUrl(base, path);
@@ -737,8 +738,16 @@ function handleSave() {
     toast(`"${resolvedTitle}" 저장됨`);
   }
 
+  const wasEditing = Boolean(editingId);
   persistAndRender();
   resetForm();
+  if (wasEditing) {
+    advancedOpen = false;
+    setAdvancedPanelOpen(false);
+    document.activeElement?.blur();
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => window.scrollTo(0, 0));
+  }
 }
 
 /**
@@ -806,11 +815,22 @@ function handleToggleCompleted(id) {
   const bookmark = data.find(b => b.id === id);
   if (!bookmark) return;
   const completed = bookmark.completed !== true;
-  const next = data.map(b => b.id === id ? {...b, completed} : b);
+  const next = data.map(b => b.id === id ? {...b, completed, archived: false} : b);
   try { saveBookmarks(next); } catch { toast('저장에 실패했어요.', 'info'); return; }
   data = next;
   render();
   toast(completed ? '완독 보관함으로 이동했어요.' : '읽는 중 목록으로 이동했어요.');
+}
+
+function handleToggleArchived(id) {
+  const bookmark = data.find(b => b.id === id);
+  if (!bookmark) return;
+  const archived = bookmark.archived !== true;
+  const next = data.map(b => b.id === id ? {...b, archived, completed: false} : b);
+  try { saveBookmarks(next); } catch { toast('저장에 실패했어요.', 'info'); return; }
+  data = next;
+  render();
+  toast(archived ? '보관함으로 이동했어요.' : '읽는 중 목록으로 이동했어요.');
 }
 
 function handleDelete(id) {
@@ -992,6 +1012,7 @@ const publicApi = {
   handleOpenSaved,
   handleToggleFavorite,
   handleToggleCompleted,
+  handleToggleArchived,
   handleBulkDomain,
   handleBackup,
   handleRestore,

@@ -1,5 +1,5 @@
 // Public metadata only; no reading URLs, IDs or history sent to the provider.
-import { normalizeCoverUrl } from './parser.js?v=2.1.9';
+import { normalizeCoverUrl } from './parser.js?v=2.2.0';
 const endpoint = 'https://korea-webtoon-api-cc7dda2f0d77.herokuapp.com/webtoons';
 export const titleKey = title => String(title || '').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
 export function selectCover(rows,title) {

@@ -5,7 +5,7 @@
  */
 
 /** @type {number} */
-import { getImage } from './local-covers.js?v=2.1.9';
+import { getImage } from './local-covers.js?v=2.2.0';
 let toastCounter = 0;
 const imageUrls = new Map();
 export function forgetCoverImage(key) { if (imageUrls.has(key)) { URL.revokeObjectURL(imageUrls.get(key)); imageUrls.delete(key); } }
@@ -205,7 +205,10 @@ export function buildCardHtml(bookmark, siteNumber) {
     <div class="library-info">
       <button class="library-title" type="button" onclick="handleOpenSaved(${arg})">${title}</button>
       <button class="library-episode" type="button" onclick="handleQuickEditEpisode(${arg})" aria-label="실제 회차 수정">${episode} <span aria-hidden="true">✎</span></button>
-      <button class="library-complete" type="button" onclick="handleToggleCompleted(${arg})">${bookmark.completed === true ? '↩ 읽는 중으로 이동' : '✓ 완독 처리'}</button>
+      <div class="library-status-actions">
+        <button class="library-complete" type="button" onclick="handleToggleCompleted(${arg})">${bookmark.completed === true ? '↩ 읽는 중' : '✓ 완독'}</button>
+        <button class="library-complete" type="button" onclick="handleToggleArchived(${arg})">${bookmark.archived === true ? '↩ 읽는 중' : '＋ 보관함'}</button>
+      </div>
       <div class="library-actions">
         <button class="library-resume" type="button" onclick="handleOpenSaved(${arg})">이어보기</button>
         <button class="library-more" type="button" onclick="handleEdit(${arg})" aria-label="작품 수정">⋯</button>
@@ -221,7 +224,7 @@ export function buildCardHtml(bookmark, siteNumber) {
  * @returns {string}
  */
 function cardStateKey(bookmark, siteNumber) {
-  return `${bookmark.updatedAt}|${bookmark.favorite}|${bookmark.title}|${bookmark.nickname}|${episodeDisplayLabel(bookmark)}|${bookmark.path}|${siteNumber}|${bookmark.coverUrl || ''}|${bookmark.coverImageKey || ''}|${bookmark.completed === true}`;
+  return `${bookmark.updatedAt}|${bookmark.favorite}|${bookmark.title}|${bookmark.nickname}|${episodeDisplayLabel(bookmark)}|${bookmark.path}|${siteNumber}|${bookmark.coverUrl || ''}|${bookmark.coverImageKey || ''}|${bookmark.completed === true}|${bookmark.archived === true}`;
 }
 
 /**
@@ -272,7 +275,7 @@ function buildEmptyHtml(hasAnyBookmarks) {
  */
 export function renderList(bookmarks, siteNumber) {
   const query = getSearchQuery();
-  let filtered = filterBookmarks(bookmarks.filter(b => libraryFilter === 'completed' ? b.completed === true : b.completed !== true), query);
+  let filtered = filterBookmarks(bookmarks.filter(b => libraryFilter === 'archived' ? b.archived === true : libraryFilter === 'completed' ? b.completed === true && b.archived !== true : b.completed !== true && b.archived !== true), query);
   if (libraryFilter === 'favorite') filtered = filtered.filter(b => b.favorite);
   if (libraryFilter === 'recent') filtered.sort((a,b) => new Date(b.updatedAt) - new Date(a.updatedAt));
   const list = document.getElementById('list');
@@ -291,7 +294,7 @@ export function renderList(bookmarks, siteNumber) {
   };
 
   if (!filtered.length) {
-    list.innerHTML = !query && libraryFilter === 'completed' ? '<div class="empty">아직 완독한 작품이 없어요.</div>' : !query && libraryFilter === 'all' && bookmarks.length && bookmarks.every(b => b.completed === true) ? '<div class="empty">읽는 중인 작품이 없어요. 완독 탭에서 보관한 작품을 확인하세요.</div>' : buildEmptyHtml(bookmarks.length > 0);
+    list.innerHTML = !query && libraryFilter === 'archived' ? '<div class="empty">보관한 작품이 없어요.</div>' : !query && libraryFilter === 'completed' ? '<div class="empty">아직 완독한 작품이 없어요.</div>' : !query && libraryFilter === 'all' && bookmarks.length && bookmarks.every(b => b.completed === true || b.archived === true) ? '<div class="empty">읽는 중인 작품이 없어요. 완독 또는 보관함 탭에서 작품을 확인하세요.</div>' : buildEmptyHtml(bookmarks.length > 0);
     cardRenderState.clear();
     return;
   }
