@@ -5,7 +5,7 @@
  */
 
 /** @type {number} */
-import { getImage } from './local-covers.js?v=2.2.0';
+import { getImage } from './local-covers.js?v=2.2.1';
 let toastCounter = 0;
 const imageUrls = new Map();
 export function forgetCoverImage(key) { if (imageUrls.has(key)) { URL.revokeObjectURL(imageUrls.get(key)); imageUrls.delete(key); } }
@@ -199,6 +199,7 @@ export function buildCardHtml(bookmark, siteNumber) {
         ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.hidden=true">` : ''}
         ${bookmark.coverImageKey ? `<img data-local-cover="${esc(bookmark.coverImageKey)}" alt="" hidden onerror="this.hidden=true">` : ''}
       </button>
+      ${bookmark.archived === true && bookmark.completed === true ? '<span class="archive-completed-mark">✓ 완독</span>' : ''}
       <button type="button" class="cover-edit" onclick="openCoverDialog(${arg})" aria-label="표지 등록 또는 변경">▧ 표지</button>
       <button type="button" class="cover-favorite ${favorite ? 'selected' : ''}" onclick="handleToggleFavorite(${arg})" aria-pressed="${favorite}" aria-label="즐겨찾기">${favorite ? '♥' : '♡'}</button>
     </div>
@@ -206,8 +207,8 @@ export function buildCardHtml(bookmark, siteNumber) {
       <button class="library-title" type="button" onclick="handleOpenSaved(${arg})">${title}</button>
       <button class="library-episode" type="button" onclick="handleQuickEditEpisode(${arg})" aria-label="실제 회차 수정">${episode} <span aria-hidden="true">✎</span></button>
       <div class="library-status-actions">
-        <button class="library-complete" type="button" onclick="handleToggleCompleted(${arg})">${bookmark.completed === true ? '↩ 읽는 중' : '✓ 완독'}</button>
-        <button class="library-complete" type="button" onclick="handleToggleArchived(${arg})">${bookmark.archived === true ? '↩ 읽는 중' : '＋ 보관함'}</button>
+        <button class="library-complete ${bookmark.completed === true ? 'is-completed' : ''}" type="button" onclick="handleToggleCompleted(${arg})" aria-pressed="${bookmark.completed === true}">${bookmark.completed === true ? (bookmark.archived === true ? '✓ 완독됨' : '↩ 읽는 중') : '✓ 완독'}</button>
+        <button class="library-complete" type="button" onclick="handleToggleArchived(${arg})">${bookmark.archived === true ? '↩ 보관 해제' : '＋ 보관함'}</button>
       </div>
       <div class="library-actions">
         <button class="library-resume" type="button" onclick="handleOpenSaved(${arg})">이어보기</button>

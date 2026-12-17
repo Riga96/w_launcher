@@ -423,3 +423,5 @@ body{background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 16px cal
 .library-complete{min-height:34px;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:7px;font-size:12px;width:100%}.library-tabs{gap:2px;flex-wrap:wrap}.library-tabs button{padding-inline:7px}@media(max-width:360px){.library-tabs button{padding-inline:4px;font-size:12px}}
 
 .library-status-actions{display:flex;gap:4px}.library-status-actions button{flex:1;min-width:0;white-space:nowrap;padding:0 4px}.library-toolbar{flex-wrap:wrap}.library-tabs{flex:1;gap:1px}.library-tabs button{padding-inline:6px}.view-toggle{flex-shrink:0}@media(max-width:390px){.library-tabs button{padding-inline:4px;font-size:12px}.view-toggle{font-size:12px}}
+
+.library-complete.is-completed{color:var(--accent);background:var(--accent-dim);border-color:var(--accent-border)}.archive-completed-mark{position:absolute;top:7px;left:7px;background:#19372c;color:#54e0a3;border-radius:6px;padding:5px 7px;font-size:12px;font-weight:700;pointer-events:none}.library-list .archive-completed-mark{top:3px;left:3px;padding:3px;font-size:10px}

@@ -22,7 +22,7 @@ import {
   normalizeCoverUrl,
   parseShortcutPageTitle,
   isValidNickname,
-} from './parser.js?v=2.2.0';
+} from './parser.js?v=2.2.1';
 import {
   loadBookmarks,
   saveBookmarks,
@@ -34,11 +34,11 @@ import {
   parseImportJson,
   initSettings,
   setCurrentSiteNumber,
-} from './storage.js?v=2.2.0';
-import { getImage, putImage, deleteImage, imageKey, compressImage, blobToData, dataToBlob } from './local-covers.js?v=2.2.0';
-import { openSaved, openInNewTab } from './launcher.js?v=2.2.0';
-import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.2.0';
-import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.2.0';
+} from './storage.js?v=2.2.1';
+import { getImage, putImage, deleteImage, imageKey, compressImage, blobToData, dataToBlob } from './local-covers.js?v=2.2.1';
+import { openSaved, openInNewTab } from './launcher.js?v=2.2.1';
+import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.2.1';
+import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.2.1';
 import {
   toast,
   renderList,
@@ -61,7 +61,7 @@ import {
   forgetCoverImage,
   focusPasteInput,
   setPasteImportActive,
-} from './ui.js?v=2.2.0';
+} from './ui.js?v=2.2.1';
 
 /** @type {Array} In-memory bookmark store */
 let data = [];
@@ -815,22 +815,22 @@ function handleToggleCompleted(id) {
   const bookmark = data.find(b => b.id === id);
   if (!bookmark) return;
   const completed = bookmark.completed !== true;
-  const next = data.map(b => b.id === id ? {...b, completed, archived: false} : b);
+  const next = data.map(b => b.id === id ? {...b, completed} : b);
   try { saveBookmarks(next); } catch { toast('저장에 실패했어요.', 'info'); return; }
   data = next;
   render();
-  toast(completed ? '완독 보관함으로 이동했어요.' : '읽는 중 목록으로 이동했어요.');
+  toast(bookmark.archived === true ? (completed ? '보관함에 완독 표시했어요.' : '완독 표시를 해제했어요.') : (completed ? '완독 탭으로 이동했어요.' : '읽는 중 목록으로 이동했어요.'));
 }
 
 function handleToggleArchived(id) {
   const bookmark = data.find(b => b.id === id);
   if (!bookmark) return;
   const archived = bookmark.archived !== true;
-  const next = data.map(b => b.id === id ? {...b, archived, completed: false} : b);
+  const next = data.map(b => b.id === id ? {...b, archived} : b);
   try { saveBookmarks(next); } catch { toast('저장에 실패했어요.', 'info'); return; }
   data = next;
   render();
-  toast(archived ? '보관함으로 이동했어요.' : '읽는 중 목록으로 이동했어요.');
+  toast(archived ? '보관함으로 이동했어요.' : (bookmark.completed === true ? '완독 탭으로 이동했어요.' : '읽는 중 목록으로 이동했어요.'));
 }
 
 function handleDelete(id) {
