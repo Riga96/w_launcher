@@ -21,7 +21,7 @@ import {
   normalizeCoverUrl,
   parseShortcutPageTitle,
   isValidNickname,
-} from './parser.js?v=2.1.7';
+} from './parser.js?v=2.1.8';
 import {
   loadBookmarks,
   saveBookmarks,
@@ -33,11 +33,11 @@ import {
   parseImportJson,
   initSettings,
   setCurrentSiteNumber,
-} from './storage.js?v=2.1.7';
-import { lookupCover } from './covers.js?v=2.1.7';
-import { openSaved, openInNewTab } from './launcher.js?v=2.1.7';
-import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.7';
-import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.7';
+} from './storage.js?v=2.1.8';
+import { getImage, putImage, deleteImage, imageKey, compressImage, blobToData, dataToBlob } from './local-covers.js?v=2.1.8';
+import { openSaved, openInNewTab } from './launcher.js?v=2.1.8';
+import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.8';
+import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.8';
 import {
   toast,
   renderList,
@@ -57,9 +57,10 @@ import {
   focusDisplayEpisodeField,
   normalizeDisplayEpisode,
   clearRenderCache,
+  forgetCoverImage,
   focusPasteInput,
   setPasteImportActive,
-} from './ui.js?v=2.1.7';
+} from './ui.js?v=2.1.8';
 
 /** @type {Array} In-memory bookmark store */
 let data = [];
@@ -209,37 +210,71 @@ function decodeParam(value) {
  * @param {string | null | undefined} rawTitle
  * @returns {{ status: string, title?: string, isNew?: boolean, bookmarkId?: string }}
  */
-let coverQueue = Promise.resolve();
-function queueCover(id) {
-  const task = coverQueue.then(async () => {
-    const bookmark = data.find(b => b.id === id);
-    if (!bookmark || bookmark.coverUrl) return false;
-    const title = bookmark.title;
-    const cover = await lookupCover(title);
-    const current = data.find(b => b.id === id);
-    if (!cover || !current || current.coverUrl || current.title !== title) return false;
-    current.coverUrl = cover;
-    persistAndRender();
-    return true;
-  });
-  coverQueue = task.catch(() => {});
-  return task;
+let coverEditingId = null, previewUrl = '', coverBusy = false;
+const coverDialog = () => document.getElementById('coverDialog');
+const coverStatus = message => { document.getElementById('coverDialogStatus').textContent=message; };
+function releasePreview() { if (previewUrl) URL.revokeObjectURL(previewUrl); previewUrl=''; }
+function closeCoverDialog() { if (coverBusy) return; coverDialog().close(); }
+async function openCoverDialog(id) {
+  const bookmark=data.find(b=>b.id===id);if(!bookmark)return;
+  coverEditingId=id;releasePreview();coverStatus('');
+  document.getElementById('coverWorkTitle').textContent=bookmark.title;
+  document.getElementById('coverSearchLink').href='https://www.google.com/search?tbm=isch&q='+encodeURIComponent(bookmark.title+' 웹툰 표지');
+  document.getElementById('coverLinkInput').value=bookmark.coverUrl||'';
+  const img=document.getElementById('coverPreview');
+  img.hidden=true;img.removeAttribute('src');img.onerror=()=>{img.hidden=true;};
+  coverDialog().showModal();
+  let src=normalizeCoverUrl(bookmark.coverUrl);
+  try { if(bookmark.coverImageKey){const blob=await getImage(bookmark.coverImageKey);if(blob&&coverEditingId===id&&coverDialog().open){previewUrl=URL.createObjectURL(blob);src=previewUrl;}} }catch{}
+  if(src&&coverEditingId===id&&coverDialog().open){img.src=src;img.hidden=false;}
 }
-async function handleAutoCovers() {
-  const btn = document.getElementById('autoCoverBtn');
-  const status = document.getElementById('coverStatus');
-  if (btn.disabled) return;
-  const ids = data.filter(b => !b.coverUrl).map(b => b.id);
-  btn.disabled = true; status.hidden = false;
-  let found = 0, checked = 0, failed = false;
+async function replaceCover(id, fields) {
+  const b=data.find(x=>x.id===id);if(!b)throw Error('Bookmark missing');
+  const previous=b.coverImageKey;
+  const next=data.map(x=>x.id===id?{...x,...fields}:x);
+  saveBookmarks(next);data=next;render();
+  if(previous&&previous!==fields.coverImageKey){forgetCoverImage(previous);await deleteImage(previous).catch(()=>{});}
+}
+async function saveCoverFile(file) {
+  if(coverBusy||!coverEditingId||!file)return;
+  const id=coverEditingId;coverBusy=true;coverStatus('이미지 압축 및 저장 중…');
+  let key;
   try {
-    for (const id of ids) {
-      status.textContent = `표지 검색 중 ${checked+1}/${ids.length}`;
-      try { if (await queueCover(id)) found++; } catch { failed = true; break; }
-      checked++;
-    }
-    status.textContent = failed ? `${found}개 등록 · 공개 정보 서버 연결 실패. 나중에 다시 시도해주세요.` : `${found}개 등록 · ${ids.length-found}개 일치하는 표지 없음`;
-  } finally { btn.disabled = false; }
+    const blob=await compressImage(file);key=imageKey();await putImage(key,blob);
+    try{await replaceCover(id,{coverImageKey:key,coverUrl:''});}catch(e){await deleteImage(key).catch(()=>{});throw e;}
+    coverStatus('표지 저장 완료');toast('표지 저장 완료');coverBusy=false;closeCoverDialog();
+  }catch{coverStatus('이미지를 저장하지 못했어요. JPG 또는 PNG 파일을 선택해주세요.');}
+  finally{coverBusy=false;}
+}
+async function pasteCoverImage() {
+  if(coverBusy)return;
+  try {
+    if(navigator.clipboard?.read){const items=await navigator.clipboard.read();for(const item of items){const type=item.types.find(t=>t.startsWith('image/'));if(type){await saveCoverFile(await item.getType(type));return;}}}
+  }catch{}
+  document.getElementById('coverPasteArea').focus();
+  coverStatus('붙여넣기 영역을 길게 눌러 이미지를 붙여넣거나 사진 보관함에서 선택해주세요.');
+}
+async function saveCoverLink() {
+  if(coverBusy||!coverEditingId)return;
+  const url=normalizeCoverUrl(document.getElementById('coverLinkInput').value);
+  if(!url){coverStatus('HTTPS 이미지 주소를 입력해주세요.');return;}
+  coverBusy=true;try{await replaceCover(coverEditingId,{coverUrl:url,coverImageKey:''});toast('표지 주소 저장 완료');coverBusy=false;closeCoverDialog();}catch{coverStatus('표지 저장 실패');}finally{coverBusy=false;}
+}
+async function removeCover() {
+  if(coverBusy||!coverEditingId||!confirm('이 작품의 표지를 삭제할까요?'))return;
+  coverBusy=true;try{await replaceCover(coverEditingId,{coverUrl:'',coverImageKey:''});coverBusy=false;closeCoverDialog();}catch{coverStatus('표지 삭제 실패');}finally{coverBusy=false;}
+}
+function setupCoverDialog() {
+  const file=document.getElementById('coverFile');
+  file.addEventListener('change',()=>{const selected=file.files[0];file.value='';saveCoverFile(selected);});
+  coverDialog().addEventListener('paste',e=>{
+    e.preventDefault();
+    const item=[...(e.clipboardData?.items||[])].find(x=>x.kind==='file'&&x.type.startsWith('image/'));
+    const blob=item?.getAsFile()||[...(e.clipboardData?.files||[])].find(x=>x.type.startsWith('image/'));
+    if(blob)saveCoverFile(blob);else coverStatus('복사된 이미지가 없어요. 사진 보관함을 이용해주세요.');
+  });
+  coverDialog().addEventListener('cancel',e=>{if(coverBusy)e.preventDefault();});
+  coverDialog().addEventListener('close',()=>{releasePreview();coverEditingId=null;});
 }
 function importWebtoonUrlWithTitle(rawUrl, rawTitle, rawCoverUrl = '') {
   const trimmed = (rawUrl || '').trim();
@@ -263,7 +298,7 @@ function importWebtoonUrlWithTitle(rawUrl, rawTitle, rawCoverUrl = '') {
     const samePath = existing.path === parsed.path;
     applyParsedToBookmark(existing, parsed, trimmed);
 
-    if (coverUrl && !existing.coverUrl) existing.coverUrl = coverUrl;
+    if (coverUrl && !existing.coverUrl && !existing.coverImageKey) existing.coverUrl = coverUrl;
     if (importedTitle && shouldReplaceImportedTitle(existing.title)) {
       existing.title = importedTitle;
     }
@@ -275,7 +310,6 @@ function importWebtoonUrlWithTitle(rawUrl, rawTitle, rawCoverUrl = '') {
     }
 
     persistAndRender();
-    if (!existing.coverUrl) queueCover(existing.id).catch(() => {});
     return {
       status: samePath ? 'already' : 'success',
       title: existing.title,
@@ -305,7 +339,6 @@ function importWebtoonUrlWithTitle(rawUrl, rawTitle, rawCoverUrl = '') {
 
   data.unshift(bookmark);
   persistAndRender();
-  if (!bookmark.coverUrl) queueCover(bookmark.id).catch(() => {});
   return {
     status: 'success',
     title: bookmark.title,
@@ -772,8 +805,9 @@ function handleEditEpisode(id) {
 function handleDelete(id) {
   const bookmark = data.find((x) => x.id === id);
   if (!bookmark || !confirm(`"${bookmark.title}"을 삭제할까요?`)) return;
-  data = data.filter((x) => x.id !== id);
-  persistAndRender();
+  const next = data.filter((x) => x.id !== id);
+  saveBookmarks(next);data=next;render();
+  if(bookmark.coverImageKey){forgetCoverImage(bookmark.coverImageKey);deleteImage(bookmark.coverImageKey).catch(()=>{});}
 }
 
 /**
@@ -806,8 +840,12 @@ function handleBulkDomain() {
 /**
  * Export bookmarks as JSON download.
  */
-function handleBackup() {
-  exportBookmarksJson(data);
+async function handleBackup() {
+  try {
+    const snapshot=data.map(b=>({...b}));
+    for(const b of snapshot){if(b.coverImageKey){const blob=await getImage(b.coverImageKey);if(!blob)throw Error('Missing image');b.coverImageData=await blobToData(blob);delete b.coverImageKey;}}
+    exportBookmarksJson(snapshot);
+  }catch{alert('표지를 포함한 백업에 실패했어요. 기존 데이터는 변경되지 않았습니다.');}
 }
 
 /**
@@ -819,18 +857,24 @@ function handleRestore(event) {
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
+    const staged=[];
     try {
-      const imported = parseImportJson(reader.result);
-      const merge = confirm('기존 기록에 합칠까요? 취소를 누르면 덮어씌워집니다.');
-      data = mergeImportedBookmarks(data, imported, merge);
-      currentSiteNumber = initSettings(data) ?? currentSiteNumber;
-      syncSiteNumberInput(currentSiteNumber);
-      persistAndRender();
+      const imported=parseImportJson(reader.result);
+      const merge=confirm('기존 기록에 합칠까요? 취소를 누르면 덮어씌워집니다.');
+      for(const b of imported){
+        const embedded=b.coverImageData;
+        delete b.coverImageData;delete b.coverImageKey;
+        if(embedded){const blob=await compressImage(dataToBlob(embedded));const key=imageKey();await putImage(key,blob);staged.push(key);b.coverImageKey=key;}
+        else if(merge){const existing=data.find(x=>x.id===b.id);if(existing?.coverImageKey&&!b.coverUrl)b.coverImageKey=existing.coverImageKey;}
+      }
+      const next=mergeImportedBookmarks(data,imported,merge);
+      const oldKeys=data.map(b=>b.coverImageKey).filter(Boolean);
+      saveBookmarks(next);data=next;staged.length=0;
+      currentSiteNumber=initSettings(data)??currentSiteNumber;syncSiteNumberInput(currentSiteNumber);render();
+      for(const key of oldKeys){if(!data.some(b=>b.coverImageKey===key)){forgetCoverImage(key);await deleteImage(key).catch(()=>{});}}
       toast('복원 완료');
-    } catch {
-      alert('JSON 파일을 확인해주세요.');
-    }
+    }catch{for(const key of staged)await deleteImage(key).catch(()=>{});alert('JSON 또는 표지 복원에 실패했어요.');}
   };
   reader.readAsText(file);
   event.target.value = '';
@@ -841,8 +885,9 @@ function handleRestore(event) {
  */
 function handleClearAll() {
   if (!confirm('정말로 모든 북마크를 삭제하시겠습니까?')) return;
-  data = [];
-  persistAndRender();
+  const keys=data.map(b=>b.coverImageKey).filter(Boolean);
+  saveBookmarks([]);data=[];render();
+  for(const key of keys){forgetCoverImage(key);deleteImage(key).catch(()=>{});}
   toast('전체 삭제됨', 'info');
 }
 
@@ -942,7 +987,11 @@ const publicApi = {
   toggleShortcut,
   toggleAdvanced,
   openLibrarySettings,
-  handleAutoCovers,
+  openCoverDialog,
+  closeCoverDialog,
+  pasteCoverImage,
+  saveCoverLink,
+  removeCover,
   copyShortcutUrl,
   render,
   handleApplyUpdate: applyUpdate,
@@ -960,6 +1009,7 @@ function init() {
   syncSiteNumberInput(currentSiteNumber);
   clearRenderCache();
   setupWebtoonImportUi();
+  setupCoverDialog();
   handleUrlParam();
   render();
 

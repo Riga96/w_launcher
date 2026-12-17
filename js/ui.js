@@ -5,7 +5,20 @@
  */
 
 /** @type {number} */
+import { getImage } from './local-covers.js?v=2.1.8';
 let toastCounter = 0;
+const imageUrls = new Map();
+export function forgetCoverImage(key) { if (imageUrls.has(key)) { URL.revokeObjectURL(imageUrls.get(key)); imageUrls.delete(key); } }
+async function loadLocalCover(card, bookmark) {
+  const key = bookmark.coverImageKey;
+  if (!key) return;
+  try {
+    let url = imageUrls.get(key);
+    if (!url) { const blob = await getImage(key); if (!blob) return; url = imageUrls.get(key); if (!url) { url=URL.createObjectURL(blob); imageUrls.set(key,url); } }
+    const img = card.querySelector('img[data-local-cover]');
+    if (img && img.dataset.localCover === key) { img.src=url; img.hidden=false; }
+  } catch {}
+}
 let libraryFilter = 'all';
 let libraryView = 'grid';
 try { if (localStorage.getItem('webtoon_library_view') === 'list') libraryView = 'list'; } catch {}
@@ -184,7 +197,9 @@ export function buildCardHtml(bookmark, siteNumber) {
       <button class="cover-open" type="button" onclick="handleOpenSaved(${arg})" aria-label="${title} 이어보기">
         <span class="cover-placeholder"><span class="cover-mark">${esc(badgeLabel(bookmark))}</span><span class="cover-name">${title}</span></span>
         ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.hidden=true">` : ''}
+        ${bookmark.coverImageKey ? `<img data-local-cover="${esc(bookmark.coverImageKey)}" alt="" hidden onerror="this.hidden=true">` : ''}
       </button>
+      <button type="button" class="cover-edit" onclick="openCoverDialog(${arg})" aria-label="표지 등록 또는 변경">▧ 표지</button>
       <button type="button" class="cover-favorite ${favorite ? 'selected' : ''}" onclick="handleToggleFavorite(${arg})" aria-pressed="${favorite}" aria-label="즐겨찾기">${favorite ? '♥' : '♡'}</button>
     </div>
     <div class="library-info">
@@ -205,7 +220,7 @@ export function buildCardHtml(bookmark, siteNumber) {
  * @returns {string}
  */
 function cardStateKey(bookmark, siteNumber) {
-  return `${bookmark.updatedAt}|${bookmark.favorite}|${bookmark.title}|${bookmark.nickname}|${episodeDisplayLabel(bookmark)}|${bookmark.path}|${siteNumber}|${bookmark.coverUrl || ''}`;
+  return `${bookmark.updatedAt}|${bookmark.favorite}|${bookmark.title}|${bookmark.nickname}|${episodeDisplayLabel(bookmark)}|${bookmark.path}|${siteNumber}|${bookmark.coverUrl || ''}|${bookmark.coverImageKey || ''}`;
 }
 
 /**
@@ -225,12 +240,14 @@ function createOrUpdateCard(bookmark, siteNumber) {
     card.id = cardId;
     card.className = 'bm-row';
     card.innerHTML = buildCardHtml(bookmark, siteNumber);
+    loadLocalCover(card, bookmark);
     cardRenderState.set(bookmark.id, stateKey);
     return card;
   }
 
   if (cardRenderState.get(bookmark.id) !== stateKey) {
     card.innerHTML = buildCardHtml(bookmark, siteNumber);
+    loadLocalCover(card, bookmark);
     cardRenderState.set(bookmark.id, stateKey);
   }
 
