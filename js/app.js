@@ -21,7 +21,7 @@ import {
   normalizeCoverUrl,
   parseShortcutPageTitle,
   isValidNickname,
-} from './parser.js?v=2.1.8';
+} from './parser.js?v=2.1.9';
 import {
   loadBookmarks,
   saveBookmarks,
@@ -33,11 +33,11 @@ import {
   parseImportJson,
   initSettings,
   setCurrentSiteNumber,
-} from './storage.js?v=2.1.8';
-import { getImage, putImage, deleteImage, imageKey, compressImage, blobToData, dataToBlob } from './local-covers.js?v=2.1.8';
-import { openSaved, openInNewTab } from './launcher.js?v=2.1.8';
-import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.8';
-import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.8';
+} from './storage.js?v=2.1.9';
+import { getImage, putImage, deleteImage, imageKey, compressImage, blobToData, dataToBlob } from './local-covers.js?v=2.1.9';
+import { openSaved, openInNewTab } from './launcher.js?v=2.1.9';
+import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.1.9';
+import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.1.9';
 import {
   toast,
   renderList,
@@ -60,7 +60,7 @@ import {
   forgetCoverImage,
   focusPasteInput,
   setPasteImportActive,
-} from './ui.js?v=2.1.8';
+} from './ui.js?v=2.1.9';
 
 /** @type {Array} In-memory bookmark store */
 let data = [];
@@ -802,6 +802,17 @@ function handleEditEpisode(id) {
  * Delete a bookmark after confirmation.
  * @param {string} id
  */
+function handleToggleCompleted(id) {
+  const bookmark = data.find(b => b.id === id);
+  if (!bookmark) return;
+  const completed = bookmark.completed !== true;
+  const next = data.map(b => b.id === id ? {...b, completed} : b);
+  try { saveBookmarks(next); } catch { toast('저장에 실패했어요.', 'info'); return; }
+  data = next;
+  render();
+  toast(completed ? '완독 보관함으로 이동했어요.' : '읽는 중 목록으로 이동했어요.');
+}
+
 function handleDelete(id) {
   const bookmark = data.find((x) => x.id === id);
   if (!bookmark || !confirm(`"${bookmark.title}"을 삭제할까요?`)) return;
@@ -980,6 +991,7 @@ const publicApi = {
   handleDelete,
   handleOpenSaved,
   handleToggleFavorite,
+  handleToggleCompleted,
   handleBulkDomain,
   handleBackup,
   handleRestore,

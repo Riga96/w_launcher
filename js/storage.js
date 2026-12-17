@@ -10,7 +10,7 @@ import {
   extractSiteNumber,
   normDomain,
   normalizeBaseUrl,
-} from './parser.js?v=2.1.8';
+} from './parser.js?v=2.1.9';
 
 /** @type {string} Unchanged storage key — do not rename. */
 export const STORAGE_KEY = 'webtoon_bookmarks_v1';
@@ -24,6 +24,7 @@ export const SETTINGS_KEY = 'webtoon_settings_v1';
  */
 const BOOKMARK_DEFAULTS = {
   favorite: false,
+  completed: false,
   history: [],
   nickname: '',
   badgeColor: '',
@@ -251,7 +252,7 @@ export function applyBulkDomain(bookmarks, domain) {
 }
 
 /**
- * One-time address migration for v2.1.8. Never repeat on subsequent launches.
+ * One-time address migration for v2.1.9. Never repeat on subsequent launches.
  * Persist bookmarks before marking the migration complete.
  */
 export function migrateDomain215(bookmarks) {
