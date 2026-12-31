@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/style.css?v=2.2.1" />
+  <link rel="stylesheet" href="css/style.css?v=2.3.0" />
 </head>
 <body>
 <div id="toasts"></div>
@@ -36,6 +36,19 @@
     </div>
     <button class="library-settings" type="button" onclick="openLibrarySettings()" aria-label="설정">⚙</button>
   </div>
+
+  <section class="card" id="cloudPanel" style="padding:12px;">
+    <div class="section-title-row"><div class="card-title" style="margin:0">클라우드 동기화</div><span class="cover-help" id="cloudStatus" aria-live="polite">로그인하면 여러 기기에서 함께 이용할 수 있어요.</span></div>
+    <form id="cloudLoginForm" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+      <input id="cloudEmail" type="email" autocomplete="username" placeholder="이메일" required>
+      <input id="cloudPassword" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+      <button id="cloudLoginButton" class="btn-primary btn-sm" type="submit">로그인</button>
+    </form>
+    <div id="cloudAccount" hidden style="margin-top:10px;">
+      <p id="cloudEmailLabel" class="cover-help"></p>
+      <div class="btn-row" style="margin-top:8px;"><button id="cloudSyncNow" type="button" class="btn-secondary btn-sm">지금 동기화</button><button id="cloudLogout" type="button" class="btn-ghost btn-sm">로그아웃</button></div>
+    </div>
+  </section>
 
   <!-- Webtoon add from clipboard -->
   <button type="button" class="clipboard-import-btn">
@@ -175,7 +188,7 @@
     </div>
   </div>
 
-  <footer class="app-footer">Webtoon Launcher v2.2.1</footer>
+  <footer class="app-footer">Webtoon Launcher v2.3.0</footer>
 
 </div><!-- /wrap -->
 <dialog id="coverDialog" class="cover-dialog" aria-labelledby="coverDialogTitle">
@@ -191,6 +204,6 @@
   <p id="coverDialogStatus" role="status" class="cover-help"></p>
 </dialog>
 
-<script type="module" src="js/app.js?v=2.2.1"></script>
+<script type="module" src="js/app.js?v=2.3.0"></script>
 </body>
 </html>
