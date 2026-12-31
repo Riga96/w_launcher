@@ -5,7 +5,7 @@
  */
 
 /** @type {number} */
-import { getImage } from './local-covers.js?v=2.2.1';
+import { getImage } from './local-covers.js?v=2.3.0';
 let toastCounter = 0;
 const imageUrls = new Map();
 export function forgetCoverImage(key) { if (imageUrls.has(key)) { URL.revokeObjectURL(imageUrls.get(key)); imageUrls.delete(key); } }
