@@ -22,10 +22,10 @@ import {
   normalizeCoverUrl,
   parseShortcutPageTitle,
   isValidNickname,
-} from './parser.js?v=2.2.1';
+} from './parser.js?v=2.3.0';
 import {
   loadBookmarks,
-  saveBookmarks,
+  saveBookmarks as saveLocalBookmarks,
   createBookmark,
   applyBulkDomain,
   migrateDomain215,
@@ -34,11 +34,12 @@ import {
   parseImportJson,
   initSettings,
   setCurrentSiteNumber,
-} from './storage.js?v=2.2.1';
-import { getImage, putImage, deleteImage, imageKey, compressImage, blobToData, dataToBlob } from './local-covers.js?v=2.2.1';
-import { openSaved, openInNewTab } from './launcher.js?v=2.2.1';
-import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.2.1';
-import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.2.1';
+} from './storage.js?v=2.3.0';
+import { initCloudSync, scheduleCloudSync } from './cloud-sync.js?v=2.3.0';
+import { getImage, putImage, deleteImage, imageKey, compressImage, blobToData, dataToBlob } from './local-covers.js?v=2.3.0';
+import { openSaved, openInNewTab } from './launcher.js?v=2.3.0';
+import { APP_VERSION, APP_VERSION_LABEL } from './version.js?v=2.3.0';
+import { checkForUpdate, applyUpdate, showUpdateBanner } from './updater.js?v=2.3.0';
 import {
   toast,
   renderList,
@@ -61,7 +62,7 @@ import {
   forgetCoverImage,
   focusPasteInput,
   setPasteImportActive,
-} from './ui.js?v=2.2.1';
+} from './ui.js?v=2.3.0';
 
 /** @type {Array} In-memory bookmark store */
 let data = [];
@@ -82,6 +83,11 @@ let advancedOpen = false;
 
 function render() {
   renderList(data, currentSiteNumber);
+}
+
+function saveBookmarks(bookmarks) {
+  saveLocalBookmarks(bookmarks);
+  scheduleCloudSync();
 }
 
 function persistAndRender() {
@@ -1045,6 +1051,15 @@ function init() {
   setupCoverDialog();
   handleUrlParam();
   render();
+  initCloudSync({
+    snapshot: () => ({bookmarks:data,site_url:currentSiteNumber||''}),
+    apply: snapshot => {
+      saveLocalBookmarks(snapshot.bookmarks);
+      data=snapshot.bookmarks;
+      if(snapshot.site_url){currentSiteNumber=snapshot.site_url;setCurrentSiteNumber(currentSiteNumber);syncSiteNumberInput(currentSiteNumber);}
+      clearRenderCache();render();
+    }
+  });
 
   setShortcutUrlText(`${location.origin}${location.pathname}?wdata=[Shortcut JSON]`);
 
